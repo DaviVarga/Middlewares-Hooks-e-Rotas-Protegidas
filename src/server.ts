@@ -1,11 +1,18 @@
+import fastifyCookie from "@fastify/cookie"
+import cors from "@fastify/cors"
+import scalarAPIReference from "@scalar/fastify-api-reference"
 import fastifySwagger from "@fastify/swagger"
 import fastify from "fastify"
-import { jsonSchemaTransform, serializerCompiler, validatorCompiler, type ZodTypeProvider } from "fastify-type-provider-zod"
-import cors from "@fastify/cors"
-import fastifyCookie from '@fastify/cookie'
-import { env } from "./utils/env.ts"
-import scalarAPIReference from "@scalar/fastify-api-reference"
+import {
+    jsonSchemaTransform,
+    serializerCompiler,
+    type ZodTypeProvider,
+    validatorCompiler
+} from "fastify-type-provider-zod"
+import { createClassRouter } from "./routers/create-classes.ts"
+import { createSessionRouter } from "./routers/create-session.ts"
 import { createUserRouter } from "./routers/create-users.ts"
+import { env } from "./utils/env.ts"
 
 const server = fastify({
     logger: {
@@ -24,15 +31,29 @@ server.register(fastifySwagger, {
         info: {
             title: "Proffy API",
             version: "1.0.0"
+        },
+        components: {
+            securitySchemes: {
+                cookieAuth: {
+                    type: "apiKey",
+                    in: "cookie",
+                    name: "token"
+                },
+                bearerAuth: {
+                    type: "apiKey",
+                    in: "header",
+                    name: "Authorization"
+                }
+            }
         }
     },
     transform: jsonSchemaTransform
 })
 
 server.register(cors, {
-    origin: '*',
+    origin: "*",
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["Content-Type", 'Authorization', 'X-Platform'],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Platform"],
     credentials: true
 })
 
@@ -48,6 +69,8 @@ server.setValidatorCompiler(validatorCompiler)
 server.setSerializerCompiler(serializerCompiler)
 
 server.register(createUserRouter)
+server.register(createSessionRouter)
+server.register(createClassRouter)
 
 server.listen({ port: 3333 }).then(() => {
     console.log("HTTP server is running")
