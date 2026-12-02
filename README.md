@@ -1,128 +1,127 @@
 # Proffy API
 
-API do **Proffy**, uma plataforma para conectar alunos e professores. O projeto fornece a base do backend, incluindo cadastro de usuários, persistência em PostgreSQL e documentação interativa da API.
+API do Proffy, uma plataforma para conectar alunos e professores. O backend usa Fastify, TypeScript, PostgreSQL, Drizzle ORM, Zod e autenticação com JWT.
 
-## Tecnologias
+## Como executar
 
-- Node.js e TypeScript
-- Fastify
-- PostgreSQL
-- Drizzle ORM e Drizzle Kit
-- Zod
-- Docker Compose
+Pré-requisitos: Node.js, npm, Docker e Docker Compose.
 
-## Pré-requisitos
-
-- [Node.js](https://nodejs.org/) (versão LTS recomendada)
-- npm
-- [Docker](https://www.docker.com/) e Docker Compose
-
-## Como executar localmente
-
-1. Clone o repositório e entre na pasta do backend.
-
-   ```bash
-   git clone <url-do-repositorio>
-   cd backend
-   ```
-
-2. Instale as dependências.
-
-   ```bash
-   npm install
-   ```
-
-3. Crie seu arquivo de variáveis de ambiente a partir do exemplo.
-
-   **PowerShell:**
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-   **macOS/Linux:**
-
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Inicie o PostgreSQL com Docker.
-
-   ```bash
-   docker compose up -d
-   ```
-
-5. Aplique as migrações no banco de dados.
-
-   ```bash
-   npm run db:migrate
-   ```
-
-6. Inicie a API em modo de desenvolvimento.
-
-   ```bash
-   npm run dev
-   ```
-
-A aplicação ficará disponível em `http://localhost:3333` e reiniciará automaticamente quando os arquivos TypeScript forem alterados.
-
-## Variáveis de ambiente
-
-Configure o arquivo `.env` com os valores necessários:
-
-```env
-COOKIE_SECRET="uma-chave-secreta-para-cookies"
-DATABASE_URL="postgres://postgres:postgres@localhost:5432/proffy_database"
-NODE_ENV="development"
-JWT_TOKEN="uma-chave-secreta-para-tokens"
+```bash
+git clone <url-do-seu-fork>
+cd api-proffy-2026
+npm install
 ```
 
-O `DATABASE_URL` acima corresponde ao banco criado pelo `docker-compose.yml`. Em ambientes compartilhados ou de produção, use segredos fortes e não versione o arquivo `.env`.
+Crie o arquivo de ambiente a partir do exemplo:
 
-## Documentação da API
-
-Com o servidor em execução, a documentação interativa OpenAPI pode ser acessada em:
-
-```text
-http://localhost:3333/docs
+```powershell
+Copy-Item .env.example .env
 ```
 
-## Endpoint disponível
+No macOS ou Linux, use `cp .env.example .env`. Troque `COOKIE_SECRET` e `JWT_TOKEN` por valores secretos próprios. O arquivo `.env` está ignorado pelo Git.
 
-### Criar usuário
+Inicie o banco, aplique as migrações e execute a API:
 
-`POST /users`
+```bash
+docker compose up -d
+npm run db:migrate
+npm run dev
+```
 
-Exemplo de corpo da requisição:
+A API estará em `http://localhost:3333` e a documentação interativa em `http://localhost:3333/docs`.
+
+## Rotas
+
+| Método | Rota | Acesso | Descrição |
+| --- | --- | --- | --- |
+| `POST` | `/users` | Pública | Cadastra um usuário |
+| `POST` | `/sessions` | Pública | Autentica e gera um JWT |
+| `POST` | `/classes` | Protegida | Cria uma aula para o usuário autenticado |
+
+O login recebe o header `x-platform: mobile` e devolve `{ "token": "..." }` no JSON. Com `x-platform: web`, o token é enviado em um cookie `token` com `httpOnly`.
+
+A rota protegida procura primeiro o cookie e depois o header `Authorization`. Envie no header somente o JWT, sem o prefixo `Bearer`.
+
+## Exemplos de verificação
+
+Primeiro, cadastre um usuário:
+
+```bash
+curl -i -X POST http://localhost:3333/users \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Maria Silva","email":"maria@example.com","password":"senha-segura","whatsapp":"31999999999"}'
+```
+
+### 1. Login com credenciais válidas
+
+```bash
+curl -i -X POST http://localhost:3333/sessions \
+  -H "Content-Type: application/json" \
+  -H "x-platform: mobile" \
+  -d '{"email":"maria@example.com","password":"senha-segura"}'
+```
+
+Resposta esperada: `200 OK` com o token.
 
 ```json
 {
-  "name": "Maria Silva",
-  "email": "maria@example.com",
-  "password": "senha-segura",
-  "whatsapp": "31999999999"
+  "token": "seu-jwt"
 }
 ```
 
-Resposta de sucesso (`201 Created`):
+### 2. Criar aula com token válido
+
+Substitua `SEU_JWT` pelo token retornado no login.
+
+```bash
+curl -i -X POST http://localhost:3333/classes \
+  -H "Content-Type: application/json" \
+  -H "Authorization: SEU_JWT" \
+  -d '{"subject":"Matemática","cost":80,"schedule":[{"weekDay":1,"from":480,"to":720}]}'
+```
+
+Resposta esperada: `201 Created`. O `userId` é obtido do `sub` do JWT e não é recebido no body.
 
 ```json
 {
-  "userId": "uuid-do-usuario"
+  "classId": "uuid-da-aula"
 }
 ```
 
-As senhas são armazenadas com hash usando Argon2.
+### 3. Criar aula sem token
 
-## Scripts úteis
+```bash
+curl -i -X POST http://localhost:3333/classes \
+  -H "Content-Type: application/json" \
+  -d '{"subject":"Matemática","cost":80}'
+```
+
+Resposta esperada: `401 Unauthorized`, com corpo vazio. O handler da rota não é executado.
+
+### 4. Criar aula com token inválido ou expirado
+
+```bash
+curl -i -X POST http://localhost:3333/classes \
+  -H "Content-Type: application/json" \
+  -H "Authorization: token-invalido" \
+  -d '{"subject":"Matemática","cost":80}'
+```
+
+Resposta esperada: `401 Unauthorized`, com corpo vazio.
+
+## Scripts
 
 | Comando | Descrição |
 | --- | --- |
-| `npm run dev` | Inicia a API em desenvolvimento, com recarregamento automático. |
-| `npm run db:generate` | Gera migrações Drizzle a partir do schema. |
-| `npm run db:migrate` | Executa as migrações pendentes no banco. |
-| `npm run db:studio` | Abre o Drizzle Studio para inspecionar o banco. |
+| `npm run dev` | Inicia a API em desenvolvimento |
+| `npm run db:generate` | Gera migrações Drizzle |
+| `npm run db:migrate` | Executa as migrações pendentes |
+| `npm run db:studio` | Abre o Drizzle Studio |
 
-## Banco de dados
+## Segurança
 
-O schema atual contempla usuários, aulas, horários de aulas e conexões entre usuários. As definições estão em `src/database/schema.ts`, e as migrações geradas ficam na pasta `drizzle/`.
+- O hook `checkRequestJWT` protege somente as rotas privadas.
+- Erros de autenticação retornam `401` com corpo vazio.
+- A função utilitária de usuário autenticado impede que handlers usem `request.user` sem validação.
+- Senhas são armazenadas com Argon2.
+- Segredos reais ficam no `.env`, que não deve ser versionado.
