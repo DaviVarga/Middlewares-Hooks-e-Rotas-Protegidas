@@ -68,6 +68,10 @@ server.register(scalarAPIReference, {
 server.setValidatorCompiler(validatorCompiler)
 server.setSerializerCompiler(serializerCompiler)
 
+server.get("/", async (_request, reply) => {
+    return reply.redirect("/docs")
+})
+
 server.register(createUserRouter)
 server.register(createSessionRouter)
 server.register(createClassRouter)
